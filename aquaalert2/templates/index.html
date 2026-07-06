@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AquaAlert — Urban Waterlogging Risk Intelligence</title>
+<style>
+  :root {
+    --bg: #0b1220;
+    --panel: #121b2e;
+    --panel2: #17223a;
+    --accent: #29b6f6;
+    --accent2: #00e5c7;
+    --danger: #ff5d73;
+    --warn: #ffb648;
+    --ok: #35d488;
+    --text: #e8edf5;
+    --muted: #8ea0bb;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: radial-gradient(circle at top left, #0f1c33, var(--bg) 60%);
+    color: var(--text); font-family: 'Segoe UI', Arial, sans-serif; min-height: 100vh;
+  }
+  header {
+    padding: 28px 40px 10px; display: flex; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; gap: 12px;
+  }
+  header h1 { margin: 0; font-size: 26px; letter-spacing: 0.3px; }
+  header h1 span { color: var(--accent); }
+  header p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+  .controls {
+    display: flex; gap: 10px; flex-wrap: wrap; padding: 0 40px 20px; align-items: flex-end;
+  }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  input, select {
+    background: var(--panel2); border: 1px solid #22314f; color: var(--text);
+    padding: 9px 12px; border-radius: 8px; font-size: 14px; min-width: 120px;
+  }
+  button {
+    background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #04121f; border: none;
+    padding: 10px 20px; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 14px;
+  }
+  button:hover { filter: brightness(1.08); }
+  main { padding: 0 40px 50px; display: grid; grid-template-columns: 1.3fr 1fr; gap: 20px; }
+  @media (max-width: 980px) { main { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--panel); border: 1px solid #1c2841; border-radius: 14px; padding: 20px;
+  }
+  .card h2 { margin: 0 0 14px; font-size: 16px; color: var(--text); }
+  .card h2 small { color: var(--muted); font-weight: 400; }
+  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px,1fr)); gap: 6px; }
+  .cell {
+    aspect-ratio: 1/1; border-radius: 8px; display: flex; align-items: center; justify-content: center;
+    font-size: 10px; font-weight: 700; color: #04121f;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #1c2841; }
+  th { color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; }
+  .badge { padding: 2px 8px; border-radius: 20px; font-size: 11px; font-weight: 700; color: #04121f; }
+  .bench-row { display: flex; align-items: center; gap: 10px; margin: 10px 0; }
+  .bench-label { width: 130px; font-size: 12px; color: var(--muted); }
+  .bar-track { flex: 1; background: #0d1626; border-radius: 6px; height: 22px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 6px; display: flex; align-items: center; padding-left: 8px; font-size: 11px; font-weight: 700; color: #04121f; white-space: nowrap; }
+  .bar-cpu { background: linear-gradient(90deg, var(--danger), var(--warn)); }
+  .bar-gpu { background: linear-gradient(90deg, var(--accent2), var(--ok)); }
+  .note { color: var(--muted); font-size: 12px; margin-top: 10px; line-height: 1.5; }
+  #advisoryBox { background: var(--panel2); border-radius: 10px; padding: 14px; font-size: 14px; line-height: 1.5; min-height: 40px; }
+  .stat-row { display: flex; gap: 16px; margin-bottom: 14px; flex-wrap: wrap; }
+  .stat { background: var(--panel2); border-radius: 10px; padding: 12px 16px; flex: 1; min-width: 120px; }
+  .stat .num { font-size: 24px; font-weight: 800; }
+  .stat .lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; }
+  footer { text-align: center; color: var(--muted); font-size: 12px; padding: 20px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Aqua<span>Alert</span></h1>
+    <p>Real-time urban waterlogging & commute risk intelligence — works for any city on Earth.</p>
+  </div>
+</header>
+
+<div class="controls">
+  <div class="field">
+    <label>City name</label>
+    <input id="city" type="text" value="Your City" />
+  </div>
+  <div class="field">
+    <label>Zones / wards</label>
+    <input id="zones" type="number" value="40" min="5" max="300" />
+  </div>
+  <div class="field">
+    <label>Records to process</label>
+    <select id="rows">
+      <option value="50000">50,000</option>
+      <option value="300000" selected>300,000</option>
+      <option value="1000000">1,000,000</option>
+      <option value="3000000">3,000,000</option>
+    </select>
+  </div>
+  <button onclick="runPipeline()">Run risk engine</button>
+</div>
+
+<main>
+  <div class="card">
+    <h2>Zone risk heat map <small id="cityLabel"></small></h2>
+    <div id="grid"></div>
+
+    <h2 style="margin-top:22px;">Top risk ranking — pump / dispatch priority</h2>
+    <table id="rankTable">
+      <thead><tr><th>Rank</th><th>Zone</th><th>Risk</th><th>Rain</th><th>Drain %</th><th>Traffic</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <div>
+    <div class="card">
+      <h2>Acceleration benchmark</h2>
+      <div class="stat-row">
+        <div class="stat"><div class="num" id="rowsStat">—</div><div class="lbl">records processed</div></div>
+        <div class="stat"><div class="num" id="speedupStat">—</div><div class="lbl">projected GPU speedup</div></div>
+      </div>
+      <div class="bench-row">
+        <div class="bench-label">Pandas / CPU (measured)</div>
+        <div class="bar-track"><div class="bar-fill bar-cpu" id="cpuBar" style="width:0%">0.00s</div></div>
+      </div>
+      <div class="bench-row">
+        <div class="bench-label">cuDF / GPU (projected)</div>
+        <div class="bar-track"><div class="bar-fill bar-gpu" id="gpuBar" style="width:0%">0.00s</div></div>
+      </div>
+      <p class="note" id="benchNote">Run the risk engine to see live timings.</p>
+    </div>
+
+    <div class="card" style="margin-top:20px;">
+      <h2>Safest-route advisory <small>(Gemini Enterprise agent stand-in)</small></h2>
+      <div class="controls" style="padding:0; margin-bottom:12px;">
+        <div class="field"><label>From</label><input id="origin" value="Zone 1" /></div>
+        <div class="field"><label>To</label><input id="destination" value="Zone 10" /></div>
+        <button onclick="askAdvisory()">Ask</button>
+      </div>
+      <div id="advisoryBox">Ask where you're going — the agent will flag the riskiest zones to avoid.</div>
+    </div>
+  </div>
+</main>
+
+<footer>AquaAlert — prototype built for a data-intelligence hackathon. Synthetic data model; production version reads live rainfall/drainage feeds via BigQuery.</footer>
+
+<script>
+function riskColor(score) {
+  if (score >= 7) return '#ff5d73';
+  if (score >= 4.5) return '#ffb648';
+  return '#35d488';
+}
+
+async function runPipeline() {
+  const city = document.getElementById('city').value || 'Your City';
+  const zones = document.getElementById('zones').value;
+  const rows = document.getElementById('rows').value;
+  document.getElementById('cityLabel').textContent = '— ' + city;
+  document.getElementById('benchNote').textContent = 'Running...';
+
+  const res = await fetch(`/api/risk?city=${encodeURIComponent(city)}&zones=${zones}&rows=${rows}`);
+  const data = await res.json();
+
+  // Heat map grid
+  const grid = document.getElementById('grid');
+  grid.innerHTML = '';
+  data.all_zones.forEach(z => {
+    const c = document.createElement('div');
+    c.className = 'cell';
+    c.style.background = riskColor(z.risk_score);
+    c.title = `${z.zone}: risk ${z.risk_score}`;
+    c.textContent = z.zone.replace('Zone ', '');
+    grid.appendChild(c);
+  });
+
+  // Rank table
+  const tbody = document.querySelector('#rankTable tbody');
+  tbody.innerHTML = '';
+  data.top_risk_zones.forEach((z, i) => {
+    const badgeColor = riskColor(z.risk_score);
+    tbody.innerHTML += `<tr>
+      <td>${i+1}</td>
+      <td>${z.zone}</td>
+      <td><span class="badge" style="background:${badgeColor}">${z.risk_score}</span></td>
+      <td>${z.avg_rain.toFixed(2)}mm</td>
+      <td>${z.avg_drain.toFixed(0)}%</td>
+      <td>${z.avg_traffic.toFixed(2)}</td>
+    </tr>`;
+  });
+
+  // Benchmark
+  const t = data.timings;
+  document.getElementById('rowsStat').textContent = data.rows.toLocaleString();
+  const speedup = (t.total_cpu_s / t.gpu_projected_high_s).toFixed(0);
+  document.getElementById('speedupStat').textContent = '~' + speedup + 'x';
+
+  const maxBar = Math.max(t.total_cpu_s, 0.001);
+  document.getElementById('cpuBar').style.width = '100%';
+  document.getElementById('cpuBar').textContent = t.total_cpu_s.toFixed(2) + 's (measured)';
+  const gpuPct = Math.max(2, (t.gpu_projected_high_s / maxBar) * 100);
+  document.getElementById('gpuBar').style.width = gpuPct + '%';
+  document.getElementById('gpuBar').textContent = t.gpu_projected_high_s.toFixed(3) + 's (projected)';
+  document.getElementById('benchNote').textContent = t.note;
+}
+
+async function askAdvisory() {
+  const city = document.getElementById('city').value || 'Your City';
+  const origin = document.getElementById('origin').value;
+  const destination = document.getElementById('destination').value;
+  const box = document.getElementById('advisoryBox');
+  box.textContent = 'Thinking...';
+  const res = await fetch(`/api/advisory?city=${encodeURIComponent(city)}&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}`);
+  const data = await res.json();
+  box.textContent = data.advisory;
+}
+
+runPipeline();
+</script>
+</body>
+</html>
